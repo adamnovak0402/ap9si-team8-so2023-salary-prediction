@@ -1,0 +1,361 @@
+\documentclass{article}
+
+\usepackage[english]{babel}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=3cm,right=3cm,marginparwidth=1.75cm]{geometry}
+
+% Useful packages
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\PassOptionsToPackage{hyphens}{url}\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage[utf8]{inputenc}
+\usepackage[right]{lineno}
+\usepackage{csquotes}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{adjustbox}
+\usepackage{array}
+\usepackage{url}
+\usepackage{titlesec}
+\usepackage{authblk}
+\usepackage{xcolor}
+\renewcommand{\thetable}{\Roman{table}}
+
+% Define a new format for \subsection
+\titleformat{\subsection}
+  {\mdseries\itshape\large} % Medium series, italic shape, and large font size
+  {\thesubsection}{1em}{} % Numbering, spacing, and the section title itself
+
+% Harvard Citation Style
+\usepackage[style=authoryear,backend=biber,natbib=true,maxcitenames=2,uniquelist=false]{biblatex}
+\addbibresource{Bibliography.bib} % your .bib file
+
+% Customizing biblatex for Harvard style
+\DeclareNameAlias{sortname}{family-given}
+\DeclareNameAlias{default}{family-given}
+
+\renewbibmacro{in:}{}
+\DeclareFieldFormat[article]{title}{\mkbibquote{#1}\addcomma}
+\DeclareFieldFormat[book]{title}{\mkbibemph{#1}\addcomma}
+\DeclareFieldFormat[article]{journaltitle}{\iffieldundef{shortjournal}{\mkbibemph{#1}\addcomma}{\mkbibemph{\printfield{shortjournal}}\addcomma}}
+\DeclareFieldFormat{volume}{\bibstring{volume}~#1}
+\DeclareFieldFormat{number}{\bibstring{number}~#1}
+
+% Definitions for "Vol." and "No."
+\DefineBibliographyStrings{english}{
+  volume = {Vol.},
+  number = {No.}
+}
+
+% Formatting "et al." in italics followed by a comma
+\DefineBibliographyStrings{english}{
+  andothers = {\textit{et al.},}
+}
+
+\DeclareFieldFormat[article]{volume}{Vol. #1}
+\DeclareFieldFormat[article]{number}{No. #1}
+\DeclareFieldFormat{url}{\bibstring{available at}\addcolon\space\url{#1}}
+\DeclareFieldFormat{urldate}{\mkbibparens{accessed \addspace#1}}
+
+% Configure cleveref
+\crefformat{figure}{#2Figure~#1#3}
+\crefformat{table}{#2Table~#1#3}
+\crefformat{section}{#2Section~#1#3}
+\hypersetup{hidelinks}
+\setlength{\belowcaptionskip}{6pt}
+% Front Matter
+\author[1]{Libor Výleta} 
+\author[2]{Pavel Bařina}
+\author[3]{Adam Novák}
+
+\affil[1]{Faculty of Applied Informatics, Tomas Bata University in Zlín, Zlín, Czech Republic}
+
+\title{Predicting Developer Salaries: A Comparison of Regression Models}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\textbf{Purpose} - This study tests whether the CatBoost gradient boosting model predicts the annual salary of software developers with a statistically significantly lower Mean Absolute Error (MAE) than multiple linear regression (RQ1), whether attributes beyond country and years of professional experience significantly reduce the MAE of the CatBoost model (RQ2), and whether fully remote work is associated with lower pay than office work among German developers (RQ3).
+
+\textbf{Design/Methodology/Approach} - A quantitative computational experiment was conducted using data from the 2023 Stack Overflow Developer Survey (covering 42,264 full-time employees with realistic salary figures). Models were trained on the logarithm of salary and evaluated using 3$\times$10-fold cross-validation (with 30 shared folds). Pairwise MAE values were compared using the corrected resampled t-test (Nadeau and Bengio), a 5\,\% threshold for practical relevance, and the Holm adjustment for secondary tests. For RQ2, a full CatBoost model was compared, using the same folds, against a CatBoost model that used only country and years of professional experience. RQ3 used log-linear regression with HC3 robust standard errors, analysing 3,339 German respondents while controlling for professional experience, job role, and organisation size.
+
+\textbf{Findings} - CatBoost achieves a statistically significantly lower mean absolute error than linear regression (28,086 vs.\ 29,372 USD) across all 30 test folds. However, the relative reduction of 4.4\,\% (95\,\% CI 3.8 to 5.0\,\%) falls below the predefined threshold of practical relevance of 5\,\% (RQ1). Attributes beyond country and years of professional experience reduce CatBoost's error from \$32,009 to \$28,086---a 12.3\,\% reduction---which is well above the threshold (RQ2). Within Germany, fully remote work is associated with an 18.7\,\% higher salary than office work (95\,\% CI 12.8 to 25.0\,\%) after adjusting for experience, role and organisation size; the data therefore do not support the hypothesis of lower pay for remote workers (RQ3). This is an observational association, not a causal effect.
+
+\textbf{Originality/Value} - This research provides a pre-specified paired comparison of CatBoost and multiple linear regression on developer survey data, using a significance test corrected for dependence between cross-validation folds, effect sizes and a practical-relevance threshold. It measures how much predictive accuracy attributes beyond country and professional experience add, and offers a transparent test of whether remote work is associated with lower pay within a single labour market (Germany).
+
+\textbf{Keywords:} salary prediction; CatBoost; linear regression; cross-validation; SHAP; remote work; Stack Overflow Developer Survey
+\end{abstract}
+
+% \linenumbers
+
+\section{Introduction}
+\label{sec:introduction}
+Pay is something employers and governments plan around, and pay-transparency legislation such as Directive (EU) 2023/970 increases the importance of salary analysis that others can check \citep{eu_directive_2023}. The annual Stack Overflow Developer Survey is one of the largest open sources of self-reported developer salary data (89,184 responses in 2023, released under the ODbL licence; \citealp{stackoverflow_developer_2023}). Wages have traditionally been modelled linearly on a logarithmic scale as a function of education and a quadratic function of experience \citep{mincer_schooling_1974}. Studies that use Stack Overflow data in this tradition explain wage gaps but do not report out-of-sample error \citep{rahul_gender_2022, prakash_analysing_2025}, while machine-learning studies ask the predictive question but compare models on a single data split, without significance tests or effect sizes (Table~\ref{tab:related}). Benchmarks on tabular data suggest that tree-based ensembles outperform other model families \citep{grinsztajn_why_2022, shwartz-ziv_tabular_2022}, and CatBoost was designed specifically for high-cardinality categorical features \citep{prokhorenkova_catboost_2018}. To our knowledge, no study has yet tested whether this gives a significantly and practically relevant lower error than a Mincer-type regression on survey data, using a procedure that accounts for the dependence between cross-validation folds \citep{dietterich_approximate_1998, nadeau_inference_2003, bouckaert_evaluating_2004}. Because tens of thousands of observations make even trivial differences significant, p-values must be reported together with effect sizes \citep{demsar_statistical_2006, cohen_statistical_1988}.
+
+\begin{table}[ht]
+\centering
+\caption{Closest related work (own preliminary review).}
+\label{tab:related}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}p{0.30\linewidth} >{\raggedright\arraybackslash}p{0.40\linewidth}@{}}
+\toprule
+\textbf{Study} & \textbf{Method, data} & \textbf{Main result} \\
+\midrule
+\citet{mincer_schooling_1974} & Log-linear wage function; US census & Education and quadratic experience; standard linear baseline \\
+\citet{rahul_gender_2022}; \citet{prakash_analysing_2025} & Wage regression, quantile regression; Stack Overflow 2019, 2022 & Gender and country wage gaps; studies that explain, no out-of-sample error \\
+\citet{matbouli_statistical_2022} & Five ML regressors; Saudi labour-market survey & GPR raised R$^2$ from 0.50 to 0.98 compared with linear regression \\
+\citet{bagade_unveiling_2024}; \citet{ghorai_salary_2025} & Linear vs.\ tree-based regressors; developer surveys & Non-linear models better; single data split, no significance test \\
+\citet{dima806_stackoverflow_2023} & CatBoost with SHAP; Stack Overflow 2023 & Grey literature; no baseline model or test \\
+\citet{grinsztajn_why_2022}; \citet{shwartz-ziv_tabular_2022} & Tree ensembles vs.\ deep learning; 45 and 11 datasets & Tree-based models better on medium-sized tabular data; no linear baseline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We found no peer-reviewed study that compares CatBoost with multiple linear regression on the 2023 survey using a paired cross-validation design with a corrected test and effect sizes; the gap is in the method. The contributions are (i) such a comparison (RQ1), (ii) a test of whether attributes beyond country and professional experience significantly improve CatBoost's accuracy (RQ2), and (iii) a regression test of whether remote work is associated with lower pay within a single country (RQ3).
+
+\section{Research Question}
+\label{sec:research_question}
+The research questions and hypotheses are listed below ($\alpha = 0.05$, one-sided). RQ3 follows up on a question raised in the course; it is restricted to a single country because, although all salaries are reported in USD, pay levels in different countries are not comparable (labour market, cost of living, taxes). Germany was selected because it has approximately ten times as many respondents as the Czech Republic (3,410 versus 350 after filtering), which gives a much more precise estimate.
+
+\begin{itemize}
+    \item \textbf{RQ1 (primary):} Does CatBoost achieve a statistically significantly lower mean absolute error (MAE) than multiple linear regression when estimating the annual salary of full-time employed developers in the Stack Overflow Developer Survey 2023?
+    \begin{itemize}
+        \item $H_0$: There is no difference in MAE between CatBoost and linear regression on the cross-validation test folds, $\mu_{\mathrm{MAE}}(\mathrm{CatBoost}) = \mu_{\mathrm{MAE}}(\mathrm{LinReg})$.
+        \item $H_1$: CatBoost has a lower MAE, $\mu_{\mathrm{MAE}}(\mathrm{CatBoost}) < \mu_{\mathrm{MAE}}(\mathrm{LinReg})$.
+    \end{itemize}
+
+    \item \textbf{RQ2 (secondary):} Do attributes beyond country and years of professional experience (role, programming languages, organisation size, remote work, education, \ldots) significantly reduce the MAE of CatBoost compared with a CatBoost model that uses only country and years of professional experience?
+    \begin{itemize}
+        \item $H_0$: There is no difference in MAE, $\mu_{\mathrm{MAE}}(\mathrm{CatBoost_{full}}) = \mu_{\mathrm{MAE}}(\mathrm{CatBoost_{country+exp.}})$.
+        \item $H_1$: The full model has a lower MAE, $\mu_{\mathrm{MAE}}(\mathrm{CatBoost_{full}}) < \mu_{\mathrm{MAE}}(\mathrm{CatBoost_{country+exp.}})$.
+    \end{itemize}
+
+    \item \textbf{RQ3:} Do German developers who work fully remotely earn less than developers who work fully in the office, controlling for years of professional experience, role and organisation size?
+    \begin{itemize}
+        \item $H_0$: Remote work does not reduce salary, $\beta_1 \geq 0$.
+        \item $H_1$: Remote work reduces salary, $\beta_1 < 0$.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Tests and decision rules.} RQ1 is tested with the corrected resampled t-test of \citet{nadeau_inference_2003} on 30 paired MAE values (one-sided). Practical relevance is a separate decision rule set before the results and is not part of the hypotheses: the relative reduction in MAE, $\delta = (\mathrm{MAE}_{\mathrm{LinReg}} - \mathrm{MAE}_{\mathrm{CatBoost}})/\mathrm{MAE}_{\mathrm{LinReg}}$, must be at least 5\,\%; two-sided p-values and confidence intervals are also reported. RQ2 uses the same corrected test on the same 30 folds (one-sided), is adjusted with the Holm method together with the other secondary tests (the comparison with ridge regression and the sensitivity analyses), and is reported as the relative reduction in MAE of the full model with a 95\,\% CI against the same 5\,\% threshold. RQ3 is tested one-sided on the remote-work coefficient $\beta_1$ in the regression model of Section~\ref{sec:rq3_model}; the two-sided p-value and confidence interval are always reported.
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Research Approach and Data}
+\label{sec:data}
+RQ1 and RQ2 form a quantitative, controlled computational experiment (benchmark): the independent variable is the model type and the dependent variable is the MAE in USD on held-out folds, while the dataset, attributes, preprocessing, folds and random seeds are identical for all models \citep{easterbrook_selecting_2008, wohlin_experimentation_2012}. The data come from the public Stack Overflow Developer Survey 2023 (ODbL licence, no personal identifiers; the raw file is not redistributed). The target variable is \texttt{ConvertedCompYearly}, the annual compensation converted to USD by the survey provider. The analytical sample consists of full-time employed respondents reporting a salary of 1,000--1,000,000~USD: 89,184 responses $\rightarrow$ 48,019 with a reported salary $\rightarrow$ 42,866 employed full-time $\rightarrow$ 42,264 within the bounds (165 countries, 51 of them with at least 100 respondents). Salary is strongly right-skewed (skewness 3.02; $-1.22$ for its logarithm; mean 94,886~USD, median 75,724~USD). A consistency check flags 395 rows (0.93\,\%) with logically impossible answers (e.g., respondents under 18 with 20 years of professional experience, or professional experience longer than total programming experience); they are kept in the primary analysis, whose population was defined \textit{in advance}, and removed in a sensitivity run. Participation in the survey is voluntary and responses are self-reported, so the sample is self-selected and subject to recall error \citep{baltes_worse_2016, kitchenham_principles_2002, ghazi_survey_2019}; we limit our conclusions to this population \citep{molleri_empirically_2020}.
+
+RQ3 uses the German respondents from the same dataset: 3,410 respondents; 3,385 after removing 25 inconsistent rows; 3,358 after excluding 27 respondents who do not know the size of their organisation; and 3,339 after excluding 19 respondents with no value for years of professional experience (complete cases; 1,017 work fully remotely, 1,957 hybrid and 365 in the office).
+
+\subsection{Attributes, Preprocessing and Models}
+\label{sec:models}
+We use these predictors: \texttt{Country}, \texttt{Age}, \texttt{EdLevel}, \texttt{YearsCodePro}, \texttt{WorkExp}, \texttt{DevType}, \texttt{OrgSize}, \texttt{RemoteWork}, \texttt{ICorPM}, \texttt{Industry}, the \texttt{Employment} answers (one flag per option), and the 20 most common programming languages plus the number of languages. We leave out \texttt{CompTotal} and \texttt{Currency} because they are part of the salary itself.
+
+Some answers are missing: \texttt{WorkExp} and \texttt{ICorPM} for 29\,\% of respondents and \texttt{Industry} for 40\,\%. This is mostly because of how the questionnaire was designed. For categorical attributes, we treat a missing answer as its own level, ``Unknown''. For \texttt{WorkExp}, we fill in the median and add a flag that marks the missing value.
+
+All steps that learn from the data are done only on the training fold. These steps are: grouping countries with fewer than 100 training respondents into ``Other'', choosing the languages, filling in missing values and scaling. This way, no information from the test data leaks into the preprocessing \citep{kaufman_leakage_2012, kapoor_leakage_2023}.
+
+The models learn $\ln(\mathrm{salary})$. Before we compute the MAE in USD, we convert the predictions back with $\exp(\cdot)$. We use MAE instead of RMSE because a few very high salaries do not dominate it \citep{willmott_advantages_2005, hyndman_another_2006}. Converting back with $\exp(\cdot)$ gives the geometric mean, not the mean \citep{duan_smearing_1983}. MAE rewards predicting the median, so we do not apply a smearing correction. We check this choice with an extra run that targets the median directly.
+
+We compare three models (and a restricted CatBoost for RQ2). The primary baseline is multiple linear regression (OLS) with \texttt{YearsCodePro} and its square, as in the Mincer wage equation. A stronger second baseline is ridge regression with country$\times$experience interactions; its penalty is chosen by inner 3-fold cross-validation. CatBoost \citep{prokhorenkova_catboost_2018} uses one fixed setting: RMSE loss on log salary, learning rate 0.05, depth 6, at most 2,000 iterations, early stopping after 100 rounds without improvement on 10\,\% of the training fold, and a fixed seed. We do not tune CatBoost, so it has no tuning advantage over the baselines.
+
+For RQ2, we train a second CatBoost with the same setting, folds and seeds, but with only two attributes: \texttt{Country} (grouped as above) and \texttt{YearsCodePro}.
+
+We also run these sensitivity analyses:
+\begin{itemize}
+    \item salary trimmed to the 5th--95th percentile;
+    \item salary limits of 5,000--500,000~USD;
+    \item without \texttt{WorkExp};
+    \item salary without the log transformation;
+    \item models that target the median (least absolute deviations regression vs.\ CatBoost with MAE loss);
+    \item a tuned CatBoost (4 random settings from a grid of 27, chosen by inner 3-fold cross-validation);
+    \item without the 395 inconsistent rows.
+\end{itemize}
+
+\subsection{Validation and Statistical Analysis}
+\label{sec:validation}
+We evaluate the models with 10-fold cross-validation repeated three times (seeds 0, 1 and 2). This gives $k = 30$ test folds. We create the folds once and use the same folds for every model, so each fold gives one paired observation. Besides MAE, we also report RMSE, median absolute error, $R^2$ and MAE on the log scale.
+
+For each fold $i$, we compute the difference $d_i = \mathrm{MAE}_{\mathrm{LinReg},i} - \mathrm{MAE}_{\mathrm{CatBoost},i}$, with mean $\bar{d}$ and variance $s_d^2$. Our only primary test is the corrected resampled t-test of \citet{nadeau_inference_2003}:
+\begin{equation}
+t = \frac{\bar{d}}{\sqrt{\left(\frac{1}{k} + \frac{n_{\mathrm{test}}}{n_{\mathrm{train}}}\right) s_d^2}}, \qquad df = k - 1,
+\label{eq:corrected_t}
+\end{equation}
+where $n_{\mathrm{test}}/n_{\mathrm{train}} = 1/9$. We need this correction because the training sets of different folds overlap. Without it, a normal paired t-test finds significant differences too often \citep{dietterich_approximate_1998, bouckaert_evaluating_2004}. As robustness checks, we also run the Wilcoxon signed-rank test and the Shapiro--Wilk test on $d_i$.
+
+We measure the effect size as the relative reduction $\delta = \bar{d}/\mathrm{MAE}_{\mathrm{LinReg}}$, with a corrected 95\,\% confidence interval, and as Cohen's $d_z$ \citep{kampenes_systematic_2007}\citep{cohen_statistical_1988}. RQ1 is the only primary test. The other comparisons, RQ2 and the sensitivity analyses (nine tests in total) are secondary, and we adjust their p-values with the Holm method \citep{holm_simple_1979}.
+
+For RQ2, the paired difference is $d_i = \mathrm{MAE}_{\mathrm{CatBoost_{country+exp.}},i} - \mathrm{MAE}_{\mathrm{CatBoost_{full}},i}$. We test it with the same corrected t-test, and $\delta$ is the reduction relative to the restricted model (country and experience only).
+
+To show which attributes the full CatBoost model uses, we compute exact tree SHAP values \citep{lundberg_unified_2017} on the test folds (on the log scale). We treat the 20 language indicators and the number of languages as one attribute. This analysis is only descriptive and is not a hypothesis test. SHAP also splits credit between correlated attributes, so the values must be read with care \citep{aas_explaining_2021, kumar_problems_2020}.
+
+\subsection{Regression Model for RQ3}
+\label{sec:rq3_model}
+For the 3,339 German respondents, we fit one log-linear model that includes all three work modes:
+\begin{equation}
+\ln(\mathrm{salary}_i) = \beta_0 + \beta_1\,\mathrm{Remote}_i + \beta_2\,\mathrm{Hybrid}_i + \beta_3\,\mathrm{Exp}_i + \beta_4\,\mathrm{Exp}_i^2 + \boldsymbol{\gamma}^\top \mathbf{role}_i + \boldsymbol{\theta}^\top \mathbf{org}_i + \varepsilon_i,
+\label{eq:rq3}
+\end{equation}
+where Exp is \texttt{YearsCodePro} and the reference group is people who work in the office. To keep the model simple, we group role into five groups (reference: back-end developer) and organisation size into five groups (reference: 100--499 employees).
+
+We test $H_0\colon \beta_1 \geq 0$ with a one-sided test and HC3 robust standard errors. We always report the two-sided p-value and the 95\,\% CI too. The effect is $\exp(\hat{\beta}_1) - 1$, which is the percentage difference in salary between remote and office workers.
+
+As robustness checks, we (i) drop the hybrid group and compare only remote vs.\ office, (ii) add education to the controls, and (iii) run the Welch and Mann--Whitney tests on the raw salaries without any controls. RQ3 is a separate test on a separate sample, so it is not part of the Holm correction.
+
+We first ran this analysis only for the Czech Republic ($n = 342$). It pointed the same way (remote +34.8\,\%, 95\,\% CI 7.9 to 68.3\,\%), but the interval was very wide. That is why we switched to the larger German sample.
+
+\section{Results}
+\label{sec:results}
+In our study, we used data from the 2023 Stack Overflow Developer Survey (42,264 full-time respondents with annual salaries ranging from \$1,000 to \$1,000,000) to compare CatBoost with linear regression in estimating developers' annual salaries. We measured accuracy using the mean absolute error (MAE) in USD across 30 test folds, which were generated using 10-fold cross-validation repeated three times (see \cref{tab:sample} for the selection of respondents and the division of the data).
+
+\begin{table}[ht]
+\centering
+\caption{Selection of respondents and division of the data.}
+\label{tab:sample}
+\small
+\begin{tabular}{l r l}
+\hline
+\textbf{Step} & \textbf{Respondents} & \textbf{Used for} \\
+\hline
+All responses in the survey & 89,184 & \\
+Reported a yearly salary & 48,019 & \\
+\ldots and employed full-time & 42,866 & \\
+\ldots and salary of 1,000--1,000,000~USD & \textbf{42,264} & RQ1, RQ2 \\
+\quad of which flagged as inconsistent answers & 395 (0.93\,\%) & sensitivity run \\
+\hline
+Germany, same filters & 3,410 & \\
+\ldots without inconsistent answers & 3,385 & \\
+\ldots with known organisation size & 3,358 & \\
+\ldots with known years of experience & \textbf{3,339} & RQ3 \\
+\quad remote / hybrid / in the office & 1,017 / 1,957 / 365 & \\
+\hline
+Test part of each fold (10-fold CV $\times$ 3 = 30 folds) & about 4,226 & RQ1, RQ2 \\
+Training part of each fold & about 38,038 (90\,\%) & RQ1, RQ2 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mean absolute error (MAE, USD) of the models on the 30 test folds and corrected resampled $t$-tests against the full CatBoost model ($df = 29$, one-sided). $\bar d$ is the mean MAE difference in USD (baseline minus full CatBoost), $\delta$ the relative reduction with its corrected 95\,\% CI. The Holm adjustment covers the ridge comparison, RQ2 and the sensitivity analyses.}
+\label{tab:models}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l r r r r r r r}
+\hline
+\textbf{Baseline} & \textbf{MAE base} & \textbf{MAE full} & \textbf{$\bar d$} & \textbf{$\delta$ \% (95\,\% CI)} & \textbf{$t$} & \textbf{$p$} & \textbf{$p_{\mathrm{Holm}}$} \\
+\hline
+\textbf{RQ1:} OLS & 29,372 & 28,086 & 1,287 & 4.38 (3.8--5.0) & 14.25 & $6.3 \times 10^{-15}$ & -- \\
+Ridge + interact. & 28,927 & 28,086 & 841 & 2.91 (2.4--3.4) & 12.29 & $2.5 \times 10^{-13}$ & $2.5 \times 10^{-13}$ \\
+\textbf{RQ2:} country + exp. only & 32,009 & 28,086 & 3,923 & 12.26 (11.5--13.0) & 33.05 & $7.1 \times 10^{-25}$ & $6.4 \times 10^{-24}$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{RQ1: CatBoost versus linear regression}
+\label{sec:rq1_results}
+CatBoost is, on average, off by \$28,086 when estimating salary, while linear regression is off by \$29,372, so it is \$1,287 more accurate (\cref{tab:models}). The difference is statistically significant (corrected $t$-test, $t(29) = 14.25$, $p = 6 \times 10^{-15}$) and holds across all 30 test folds. However, the relative improvement is 4.4\,\% (95\,\% CI 3.8\,\% to 5.0\,\%), which is less than the predefined threshold of 5\,\% for practical relevance. Compared with the stronger linear variant (ridge regression with country $\times$ experience interactions, error of \$28,927), the improvement drops to 2.9\,\%. The advantage of CatBoost is therefore clear, but practically small. Both models explain only about half of the variation in salary ($R^2$ of 0.514 for linear regression and 0.537 for CatBoost). Ridge regression with country $\times$ experience interactions already lowers the error of linear regression by 445 USD (from 29,372 to 28,927 USD), which is about a third of the improvement achieved by CatBoost (1,287 USD).
+
+The result is robust across all seven sensitivity analyses (\cref{tab:sensitivity}): CatBoost remains significantly better in every variant (Holm-adjusted $p < 10^{-14}$), and in six of them the reduction stays below the 5\,\% threshold (3.6 to 4.5\,\%). Only when salary is modelled without the log transformation does the reduction rise to 8.6\,\%, mainly because the linear baseline is then much weaker (MAE 31,788 instead of 29,372 USD); the log scale was fixed in advance as the primary specification.
+
+\begin{table}[h]
+\centering
+\caption{Sensitivity analyses: OLS (or LAD) baseline vs.\ CatBoost on the same 30 folds
+(corrected resampled $t$-test, df = 29, one-sided). $\bar d$ is the mean MAE difference in USD,
+$\delta$ the relative reduction with its corrected 95\,\% CI; $p_{\text{Holm}}$ is adjusted
+together with the ridge comparison and RQ2 (nine secondary tests).}
+\label{tab:sensitivity}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrlrll}
+\hline
+Variant & MAE base & MAE CatB. & $\bar d$ & $\delta$ \% (95\,\% CI) & $t$ & $p_{\text{Holm}}$ & vs.\ 5\,\% \\
+\hline
+Primary analysis (\cref{tab:models}) & 29,372 & 28,086 & 1,287 & 4.38 (3.8--5.0) & 14.25 & -- & below \\
+Salary trimmed to 5th--95th pct. & 21,341 & 20,579 & 762 & 3.57 (3.1--4.0) & 15.19 & $2.5\times10^{-15}$ & below \\
+Salary bounds 5,000--500,000 USD & 26,955 & 25,876 & 1,079 & 4.00 (3.5--4.5) & 17.53 & $1.7\times10^{-16}$ & below \\
+Without WorkExp & 29,368 & 28,093 & 1,274 & 4.34 (3.8--4.9) & 15.56 & $2.5\times10^{-15}$ & below \\
+Untransformed salary (no log) & 31,788 & 29,053 & 2,735 & 8.60 (8.0--9.3) & 26.98 & $1.7\times10^{-21}$ & above \\
+Median models (LAD vs.\ MAE loss) & 28,688 & 27,644 & 1,045 & 3.64 (3.2--4.1) & 15.58 & $2.5\times10^{-15}$ & below \\
+Tuned CatBoost (vs.\ OLS) & 29,372 & 28,062 & 1,310 & 4.46 (3.9--5.0) & 15.96 & $1.7\times10^{-15}$ & below \\
+Without 395 inconsistent rows & 29,361 & 28,080 & 1,281 & 4.36 (3.9--4.8) & 19.37 & $1.4\times10^{-17}$ & below \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\subsection{RQ2: Additional attributes}
+\label{sec:rq2_results}
+When CatBoost is allowed to use only country and years of professional experience, its error increases from \$28,086 to \$32,009 (\cref{tab:models}). Other attributes (such as role, programming languages, or organisation size) therefore reduce the error by 12.3\,\% (95\,\% CI 11.5\,\% to 13.0\,\%), which is well above the 5\,\% threshold. The improvement due to other attributes (12.3\,\%) is thus greater than the improvement achieved by choosing CatBoost over linear regression (4.4\,\%). Without the other attributes, $R^2$ falls from 0.537 to 0.425, and the error is 3,923 USD (14\,\%) higher. Descriptively, the SHAP importance of the full model is concentrated in country (44.4\,\%) and years of professional experience (17.9\,\%), followed by programming languages (8.5\,\%), organisation size (6.7\,\%), remote work (4.9\,\%) and role (4.7\,\%).
+
+\subsection{RQ3: Remote work and salary in Germany}
+\label{sec:rq3_results}
+Among developers in Germany (3,339 respondents: 1,017 work fully remotely, 1,957 work in a hybrid model, and 365 work in an office), we observed a positive correlation between remote work and salary (\cref{fig:rq3}). Without additional controls, people who work fully remotely earn 26.1\,\% more than those who work in an office. After controlling for experience, role, and organisation size, the difference is 18.7\,\% (95\,\% CI 12.8 to 25.0\,\%); for hybrid work, it is 8.4\,\% (\cref{tab:rq3}). The hypothesis that remote work reduces pay was therefore not confirmed. This is an observed correlation, not proof of causation: for example, we did not account for the type of employer or seniority within a role. Since the estimate is positive, the one-sided $p$-value is about 1.0 and $H_0$ is not rejected.
+\section{Discussion}
+\label{sec:discussion}
+
+\noindent\textbf{Summary.} CatBoost predicts salary with a significantly lower MAE than linear regression, in all 30 folds, by 1,287 USD or 4.4\% (95\% CI 3.8 to 5.0\%). This is below the preset threshold of 5\%, and compared with ridge regression with country $\times$ experience interactions, it drops to 2.9\% (RQ1). Attributes other than country and experience reduce the MAE of CatBoost by 12.3\% (95\% CI 11.5 to 13.0\%), clearly above the threshold (RQ2). German remote workers do not earn less than office workers; remote work is associated with about one fifth higher pay (RQ3).
+
+\begin{table}[ht]
+\centering
+\caption{RQ3: Germany, $\exp(\hat{\beta}) - 1$ with HC3 and two-sided $p$-value. The one-sided $p$ for $H_1\colon \beta_1 < 0$ is about 1.0 in the main model.}
+\label{tab:rq3}
+\small
+\begin{tabular}{l r r r r}
+\hline
+\textbf{Term} & \textbf{$n$} & \textbf{Effect (\%)} & \textbf{95\% CI (\%)} & \textbf{$p$} \\
+\hline
+Remote vs.\ in-office ($\beta_1$)          & 3339 & $+18.7$ & 12.8 to 25.0 & $<0.001$ \\
+Hybrid vs.\ in-office ($\beta_2$)          & 3339 & $+8.4$  & 3.1 to 14.0  & 0.002 \\
+Experience (per year)                      & 3339 & $+5.1$  & 4.5 to 5.7   & $<0.001$ \\
+Experience squared (per year$^2$)          & 3339 & $-0.10$ & $-0.12$ to $-0.08$ & $<0.001$ \\
+Organisation $<20$ employees               & 3339 & $-13.0$ & $-17.3$ to $-8.4$ & $<0.001$ \\
+Organisation $\geq 5000$ employees         & 3339 & $+11.9$ & 6.9 to 17.1  & $<0.001$ \\
+\hline
+Without hybrid workers                     & 1382 & $+19.8$ & 13.6 to 26.2 & $<0.001$ \\
+With education                             & 3339 & $+19.5$ & 13.7 to 25.6 & $<0.001$ \\
+Unadjusted (Welch), remote vs.\ in-office  & 1382 & $+26.1$ & 19.0 to 33.8 & $<0.001$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{Figures/fig_rq3_salary.png}
+\caption{Annual salary by work arrangement, German respondents (log scale; box = interquartile range, line = median, whiskers = 5th and 95th percentile).}
+\label{fig:rq3}
+\end{figure}
+
+\noindent\textbf{Interpretation.} The test for RQ1 is very sensitive, because the differences between folds are small compared with the paired difference ($d_z = 5.4$), so it reliably detects a small advantage, but this advantage is small in practical terms. Both models leave a large part of the variability unexplained ($R^2$ 0.51 and 0.54): the survey attributes carry limited information about an individual's salary. A third of the advantage over OLS (445 out of 1,287 USD) is already achieved by a linear model in which the effect of experience differs by country, so the non-linearity that CatBoost adds beyond such interactions corresponds to about 2.9\% of the error. The verdict depends on the threshold only to a limited extent. The 95\% CI of $\delta$ (3.8 to 5.0\%) lies entirely above 3\%, so at a 3\% threshold the gain over OLS would be practically relevant; a 4\% threshold falls inside the interval, so the verdict would be undecided; at 5\% the point estimate is below the threshold and only the upper end of the interval reaches it. The gain over ridge regression (2.9\%, CI 2.4 to 3.4\%) would be undecided at 3\% and below the threshold at 4\% and 5\%, while the RQ2 gain (12.3\%, CI 11.5 to 13.0\%) exceeds any of these thresholds. We keep the verdict set in advance, because a threshold chosen only after seeing the result would make no sense. For RQ2, most of the accuracy of the full model comes from attributes other than country and experience: with only these two, CatBoost is 14\% worse (3,923 USD, $R^2$ 0.425 instead of 0.537), and even a linear model with all attributes beats it. The choice of attributes therefore matters about three times more than the choice between CatBoost and linear regression (12.3\% vs.\ 4.4\%). As a description, the SHAP importance of the full model \citep{lundberg_unified_2017} is concentrated in country (44.4\%) and experience (18\%), followed by programming languages (8.5\%), organisation size (6.7\%), remote work (4.9\%) and role (4.7\%). However, SHAP splits the credit between correlated attributes \citep{kumar_problems_2020}. For RQ3, a positive coefficient is plausible if remote positions in the German IT market are concentrated among better-paying employers or in more senior or specialised roles than the controls capture. The data cannot separate these explanations.\\
+
+\noindent\textbf{Relation to the literature.} The direction of the RQ1 result agrees with studies that find non-linear models better than linear regression \citep{bagade_unveiling_2024, ghorai_salary_2025, matbouli_statistical_2022} and with tabular benchmarks \citep{grinsztajn_why_2022, shwartz-ziv_tabular_2022}. However, the size of the gain is much smaller than the increase in $R^2$ from 0.50 to 0.98 reported for aggregated labour market statistics \citep{matbouli_statistical_2022}, and earlier salary studies give no test or effect size to compare it with. Our RQ2 results are consistent with the weight that both strands of the literature give to country and experience: a CatBoost model restricted to these two attributes comes within 12.3\,\% of the MAE of the full model (\cref{tab:models}), in line with the large geographical wage differences in the survey \citep{prakash_analysing_2025}, and within Germany each year of professional experience is associated with about 5\,\% higher pay with a diminishing return (\cref{tab:rq3}), as in the Mincer tradition \citep{mincer_schooling_1974}. At the same time, the remaining attributes still reduce the error significantly and above the 5\,\% threshold, so country and experience alone are not sufficient. An earlier CatBoost--SHAP analysis of the same data \citep{dima806_stackoverflow_2023} reported no baseline model and no test, while RQ2 tests the contribution of additional attributes directly.\\
+
+\noindent\textbf{Implications.} For pay analytics \citep{eu_directive_2023}, a Mincer-type model extended with country $\times$ experience interactions gets about one third of the accuracy gain of gradient boosting (445 out of 1,287 USD) and is fully auditable. CatBoost adds a reliable but small improvement. The example also shows why a significance test must come with an effect size and a practical threshold set in advance: with a corrected test and 30 folds, a 4\% gain is highly significant. Because other attributes improve accuracy much more than the model type, survey designers and pay analysts suggests that collecting them may matter more than the choice of model. For RQ3, the result does not support the expectation that remote work in the German IT market pushes wages down.\\
+
+\noindent\textbf{Limitations.} The salary is self-reported and converted by the survey provider, the sample is self-selected and covers only one year of the survey, and the MAE in USD gives more weight to high-income countries \citep{baltes_worse_2016, ghazi_survey_2019}. With a fixed configuration, CatBoost reaches the preset limit of 2,000 iterations in many folds, so its advantage may be slightly underestimated, although a tuned version did not change the conclusion. The restricted CatBoost from RQ2 uses the same fixed configuration, which was not tuned for two attributes. The Nadeau--Bengio correction is only an approximation for repeated cross-validation, and SHAP importance is descriptive, not a causal effect. RQ3 is based on 3,339 German respondents (1,017 remote, 365 in the office) from a voluntary survey and controls only for experience, role and organisation size (and education in an extra check). This is an association and it may be biased by employer type, seniority within the role or location. The data quality rules are a conservative check, not a full validation.\\
+
+\noindent\textbf{Future work.} A natural next step is a Bayesian comparison with a region of practical equivalence \citep{benavoli_time_2017}, more years of the survey and checking the results across these years, a larger budget for tuning CatBoost, relative error metrics, and a paired or multi-year analysis of remote work.
+
+\section{Conclusion}
+\label{sec:conclusion}
+CatBoost achieves a statistically significantly lower mean absolute error than multiple linear regression on a sample of 42,264 full-time employees from the 2023 Stack Overflow survey (28,086 versus 29,372 USD; $t(29) = 14.25$, $p = 6 \times 10^{-15}$), consistently across all 30 folds. The reduction of 4.4 per cent (95 per cent CI 3.8 to 5.0 per cent) is below the pre-defined 5 per cent threshold and, when compared to a stronger linear baseline model, falls to 2.9 per cent, so the benefit is clear but practically limited (RQ1). Attributes beyond country and professional experience significantly reduce the MAE of the CatBoost model, from 32,009 to 28,086 USD, i.e. \ by 12.3\% (95\% CI 11.5 to 13.0\%; Holm-adjusted $p = 6 \times 10^{-24}$), which is well above the 5\% threshold (RQ2). Among German developers, working entirely remotely is associated with about 19 per cent higher pay than working in an office after controlling for experience, role and organisation size (95 per cent CI 13 to 25 per cent), so the hypothesis of lower pay is not supported (RQ3). This is an observational association, not a causal effect. 
+
+\noindent\textbf{Limitations and contributions.} The data come from a voluntary survey, and the salaries were reported by the respondents themselves; therefore, the results apply only to this sample. The Nadeau--Bengio correction is only an approximation, and the 5\,\% threshold, although justified in \cref{sec:research_question}, remains a convention set in advance; at a 3\,\% threshold, the gain over linear regression would be practically relevant. The contribution of this study is a predefined, reproducible procedure for comparing models that takes into account the dependence between the folds of the cross-validation and evaluates not only significance but also effect size.
+
+
+\hfill
+
+\textit{Acknowledgments:} \\No external funding was secured for this work.\\
+
+\textit{Declaration of Conflict of Interest:} \\The authors do not report any potential conflicts of interest.
+
+\textit{Statement on Data Availability:} \\The Stack Overflow Developer Survey 2023 is publicly available under the Open Database Licence at https://survey.stackoverflow.co/. The analysis code and configuration are stored in the project’s repository https://github.com/adamnovak0402/ap9si-team8-so2023-salary-prediction.\\
+
+\printbibliography
+
+\end{document}
