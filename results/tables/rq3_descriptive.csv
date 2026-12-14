@@ -1,0 +1,4 @@
+n_removed_inconsistent,n_removed_org_unknown,n_removed_experience_missing,arrangement,n,median_usd,mean_ln,sd_ln,median_experience
+25,27,19,Hybrid,1957,74963.0,11.182271669506454,0.4564890439134824,8.0
+25,27,19,In-person,365,64254.0,11.045735623489639,0.5140927497151901,7.0
+25,27,19,Remote,1017,80317.0,11.278001239927802,0.40910479144746964,9.0

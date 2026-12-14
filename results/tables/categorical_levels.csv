@@ -1,0 +1,9 @@
+variable,n_levels,most_frequent,most_frequent_pct
+Country,165,United States of America,26.6
+Age,8,25-34 years old,47.7
+EdLevel,8,"Bachelor’s degree (B.A., B.S., B.Eng., etc.)",48.0
+RemoteWork,3,"Hybrid (some remote, some in-person)",43.8
+OrgSize,10,20 to 99 employees,22.3
+ICorPM,2,Individual contributor,87.3
+Industry,12,"Information Services, IT, Software Development, or other Technology",47.9
+DevType,33,"Developer, full-stack",34.9

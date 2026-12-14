@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Unzipped survey data (158 MB); only the zip from https://survey.stackoverflow.co/2023/ is in the repository
+Data/*
+!Data/stack-overflow-developer-survey-2023.zip
+*.part
+# Derived row-level data (regenerate with `python src/prepare.py`)
+results/survey_cleaned.csv
+output/survey_cleaned.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+.pytest_cache/

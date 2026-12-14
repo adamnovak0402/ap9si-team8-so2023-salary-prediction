@@ -1,0 +1,6 @@
+rule,n,share_of_sample_pct
+YearsCodePro > age - 14 (professional work before age 14),29,0.07
+WorkExp > age - 14 (work before age 14),35,0.08
+YearsCodePro > YearsCode (professional > total coding years),350,0.83
+YearsCode > age (coding for longer than alive),6,0.01
+Any rule (rows flagged as inconsistent),395,0.93

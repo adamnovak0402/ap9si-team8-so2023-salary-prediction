@@ -1,0 +1,14 @@
+quantity,value
+Reported salaries before filtering (n),48019.0
+Skewness before filtering,94.7
+Maximum before filtering (USD),74351432.0
+"Reported salaries below 1,000 USD (n)",684.0
+"Reported salaries above 1,000,000 USD (n)",60.0
+Analytic sample (n),42264.0
+Skewness of salary (analytic sample),3.02
+Skewness of ln(salary) (analytic sample),-1.22
+Salary percentile 5 (USD),9656.0
+Salary percentile 25 (USD),46049.0
+Salary percentile 50 (USD),75724.0
+Salary percentile 75 (USD),123768.0
+Salary percentile 95 (USD),230000.0

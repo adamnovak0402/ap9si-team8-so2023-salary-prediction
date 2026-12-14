@@ -1,0 +1,14 @@
+variable,n_missing,missing_pct
+Industry,16757,39.6
+ICorPM,12333,29.2
+WorkExp,12330,29.2
+YearsCodePro,153,0.4
+LanguageHaveWorkedWith,113,0.3
+DevType,28,0.1
+OrgSize,33,0.1
+YearsCode,58,0.1
+RemoteWork,0,0.0
+Country,0,0.0
+Employment,0,0.0
+EdLevel,0,0.0
+Age,0,0.0
